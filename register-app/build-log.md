@@ -3,7 +3,7 @@
 - **项目目录**：`C:\Users\Lenovo\register`（由 `C:\Users\Lenovo\todo-app` 迁移）
 - **源码仓库**：<https://github.com/kks-art/register>（私有）
 - **源码分支**：`feat/accounting-auth-skeleton`
-- **日期**：2026-12-24
+- **日期**：2026-12-24（初版）；2026-12-29 补充线上部署与验收
 - **技术栈**：Next.js 16.5.3（App Router，Cache Components + Partial Prefetching）+ React 19.3.1 + TypeScript + Tailwind CSS 4.3.3
 - **环境**：Node v20.19.4 / npm 10.8.2
 - **原始 PRD**：[PRD.md](./PRD.md)
@@ -78,6 +78,31 @@
   - 390px 手机视口无横向溢出。
 - 说明：浏览器端到端流程在 `npm run dev` 下验证；`npm run build` 通过，未单独用 `npm run start` 做浏览器实测。
 
+## 线上部署与验收
+
+### 从本地 JSON 迁移到托管数据库
+
+- 不再使用本地磁盘 JSON 存储，改用腾讯云 CloudBase PostgreSQL 17.11（上海，环境 `distinct-swan-d7gad7bwp9f1fb496`）。
+- 在 `public` schema 建表：`users`、`sessions`、`records`；服务端通过 CloudBase HTTPS REST API（PostgREST 风格）和 `CLOUDBASE_API_KEY` 读写，避免容器只读磁盘问题。
+- 本地 2 个真实账号和 3 条记录已迁移进库，测试账号已清理。
+- 提交：`63c3308 feat: 将存储迁移到 CloudBase PostgreSQL`。
+
+### 云托管部署
+
+- 因没有 Vercel 账号，最终选择部署到腾讯云 CloudBase 云托管（容器型服务 `register-app`）。
+- Next.js 开启 `output: "standalone"`，新增多阶段 `Dockerfile`（Node 22 Alpine，`HOSTNAME=0.0.0.0`、`PORT=3000`）和 `.dockerignore`；运行时的 `CLOUDBASE_ENV_ID`、`CLOUDBASE_API_KEY` 配置在 CloudBase 服务环境中，不写入镜像或 Git。
+- 环境首次部署前需调用 `tcbr.InitializeCloudRunResource` 初始化云托管资源；后续用 `tcb cloudrun deploy` 上传源码，由云端构建镜像并发布。
+- 修复容器 UTC 时区导致默认时间慢 8 小时的问题：默认日期和月份按 `Asia/Shanghai` 计算，可用 `APP_TIME_ZONE` 覆盖。
+- 提交：`9952c84 feat: 添加 CloudBase 云托管部署配置`。
+
+### 线上地址与验收
+
+- 线上地址：<https://register-app-372146-10-1437158917.sh.run.tcloudbase.com>
+- 结构检查：`/login` 返回 200；未登录访问 `/`、`/stats` 返回 307 并跳转 `/login`。
+- 线上注册成功后能进入主页并写入记录；数据实际落入 CloudBase PostgreSQL，本地 `data/` 文件不再被读写。
+- 线上默认日期时间按上海时区显示；测试账号已清理，数据库保留 2 个真实账号和 3 条记录。
+- 安全注意：首次云构建上传包曾包含 `.env.local`（位于账号私有构建空间，最终镜像被 `.dockerignore` 排除）；后续部署改为只上传不含 `.env*`、`data/` 的干净源码临时目录。建议上线后轮换一次 CloudBase API Key。
+
 ## 变更文件
 
 | 文件 | 说明 |
@@ -86,8 +111,11 @@
 | `lib/record-validation.ts`、`lib/record-types.ts`、`lib/record-store.ts`、`lib/record-stats.ts`、`lib/data-dir.ts` | 记录校验、存储与统计计算 |
 | `app/actions/records.ts`、`app/components/record-form.tsx`、`app/components/summary-card.tsx` | 记一笔 Server Action、表单与概览卡片 |
 | `app/page.tsx`、`app/stats/page.tsx` | 主页与统计页 |
+| `lib/cloudbase-rest.ts` | CloudBase PostgreSQL REST API 访问层 |
+| `Dockerfile`、`.dockerignore`、`cloudbaserc.json`、`next.config.ts` | CloudBase 云托管构建与部署配置 |
+| `lib/record-validation.ts` | 金额/日期校验与上海时区处理 |
 | `README.md` | 功能、存储与运行说明 |
-| `data/` | 本地运行数据（已忽略，不提交） |
+| `data/` | 迁移前的本地历史数据（已忽略，不提交） |
 
 ## 运行方式
 
@@ -98,4 +126,4 @@ npm run dev
 
 打开 <http://localhost:3000> 即可。
 
-当前 JSON 文件存储面向本地开发和原型验证；上线前需要替换为正式数据库和登录服务。
+线上版本运行在 CloudBase 云托管，数据存放在 CloudBase PostgreSQL；本地运行前需在 `.env.local` 配置 `CLOUDBASE_ENV_ID` 与 `CLOUDBASE_API_KEY`。
