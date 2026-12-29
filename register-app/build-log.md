@@ -127,3 +127,15 @@ npm run dev
 打开 <http://localhost:3000> 即可。
 
 线上版本运行在 CloudBase 云托管，数据存放在 CloudBase PostgreSQL；本地运行前需在 `.env.local` 配置 `CLOUDBASE_ENV_ID` 与 `CLOUDBASE_API_KEY`。
+
+## 线上部署与验收（2026-12-29）
+
+- 平台：腾讯云 CloudBase 云托管（服务 `register-app`），地址：https://register-app-372146-10-1437158917.sh.run.tcloudbase.com
+- 数据：CloudBase PostgreSQL（users / sessions / records）
+- 环境变量：CLOUDBASE_ENV_ID、CLOUDBASE_API_KEY 配置在云托管，未入 Git
+- 线上验证（桌面 + 手机浏览器）：
+  - 注册/登录正常，未登录访问 /、/stats 自动跳 /login
+  - 记 4 笔（餐饮 20、交通 10、餐饮 30、工资 1000）→ 列表倒序 4 条
+  - 统计页：收入 1000、支出 60、结余 940；餐饮 83.3%、交通 16.7%
+  - 账号 B 看不到账号 A 的记录
+  - 暂未发现漏洞缺陷
